@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>THE WRATH — An Iliad Game</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,600&family=Inter:wght@300;400&family=Space+Mono&display=swap" rel="stylesheet">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:#141210;color:#ece4d0;font-family:Inter,sans-serif;overflow:hidden;}
+  #game{position:fixed;inset:0;}
+  #hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .8s;}
+  #hud.on{opacity:1;}
+  .c{position:absolute;font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.26em;color:#3c2c14;text-shadow:0 0 8px rgba(246,232,200,.9),0 0 3px rgba(246,232,200,.9);}
+  #tl{top:18px;left:22px;line-height:2;}#tr{top:18px;right:22px;text-align:right;line-height:2;}
+  #bl{bottom:18px;left:22px;line-height:2;}
+  #bars{position:absolute;top:18px;left:50%;transform:translateX(-50%);width:320px;}
+  .bl2{display:flex;justify-content:space-between;font-family:'Space Mono',monospace;font-size:9px;letter-spacing:.3em;color:#3c2c14;margin-bottom:4px;text-shadow:0 0 8px rgba(246,232,200,.9);}
+  .bar{height:5px;background:rgba(236,228,208,.15);margin-bottom:8px;}
+  .fill{height:100%;}
+  #hpf{background:#c96a4a;}#ragef{background:#d8a838;}
+  #kills{position:absolute;bottom:18px;right:22px;text-align:right;font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.26em;color:#3c2c14;text-shadow:0 0 8px rgba(246,232,200,.9);}
+  #wave{position:absolute;top:76px;left:50%;transform:translateX(-50%);font-family:Fraunces,serif;font-style:italic;font-size:19px;color:#e8d8b0;text-shadow:0 0 8px rgba(10,8,6,.9);opacity:0;transition:opacity .5s;text-align:center;}
+  #wave.on{opacity:1;}
+  #title{position:fixed;inset:0;z-index:10;background:#141210;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:0 24px;transition:opacity 1.2s;}
+  #title.hidden{opacity:0;pointer-events:none;}
+  #title h1{font-family:Fraunces,serif;font-weight:300;font-size:clamp(38px,6.4vw,80px);letter-spacing:.14em;color:#ece4d0;}
+  #title h1 span{color:#d8a838;}
+  #title p{margin-top:16px;color:#9a8a6e;font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.26em;line-height:2.4;}
+  #title button{margin-top:34px;background:none;border:1px solid rgba(236,228,208,.35);color:#ece4d0;font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.34em;padding:14px 36px;cursor:pointer;}
+  #title button:hover{border-color:#d8a838;color:#d8a838;}
+  #end{position:fixed;inset:0;z-index:9;display:none;flex-direction:column;justify-content:center;align-items:center;background:rgba(12,10,8,.86);text-align:center;padding:0 24px;}
+  #end.on{display:flex;}
+  #end h2{font-family:Fraunces,serif;font-weight:300;font-size:clamp(30px,5vw,54px);letter-spacing:.12em;color:#d8a838;}
+  #end p{margin-top:14px;font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.26em;color:#9a8a6e;line-height:2.3;max-width:620px;}
+  #end button{margin-top:28px;background:none;border:1px solid #9a8a6e;color:#ece4d0;font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.3em;padding:12px 30px;cursor:pointer;}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div class="c" id="tl">THE WRATH<br>PLAIN OF THE SCAMANDER</div>
+  <div class="c" id="tr">SING, O GODDESS</div>
+  <div class="c" id="bl">WASD MOVE · SPACE / CLICK — SPEAR<br>FULL RAGE: YOUR SPEAR CLEAVES RANKS</div>
+  <div id="bars">
+    <div class="bl2"><span>LIFE OF ACHILLES</span><span id="hpv">100</span></div>
+    <div class="bar"><div class="fill" id="hpf" style="width:100%"></div></div>
+    <div class="bl2"><span>RAGE</span><span id="ragev">0</span></div>
+    <div class="bar"><div class="fill" id="ragef" style="width:0%"></div></div>
+  </div>
+  <div id="kills">TROJANS SLAIN <b id="kv" style="color:#d8a838">0</b></div>
+  <div id="wave"></div>
+</div>
+<div id="title">
+  <h1>THE <span>WRATH</span></h1>
+  <p>THE NINTH YEAR. PATROCLUS IS DEAD, AND THE BEACH IS ON FIRE.<br>
+     ACHILLES COMES OUT OF HIS TENT AT LAST, AND THE PLAIN OF THE SCAMANDER<br>
+     FILLS WITH MEN WHO WOULD RATHER BE ANYWHERE ELSE.<br>
+     WAVE AFTER WAVE. THE RIVER ITSELF WILL OBJECT.</p>
+  <button id="start">TAKE UP THE SPEAR</button>
+</div>
+<div id="end"><h2 id="endh"></h2><p id="endp"></p><button onclick="location.reload()">SING IT AGAIN</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const QA=new URLSearchParams(location.search).has('qa');
+const canvas=document.getElementById('game');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xb08a54);
+scene.fog=new THREE.Fog(0xb08a54,60,150);
+const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,300);
+scene.add(new THREE.AmbientLight(0xf0d0a0,.55));
+const sun=new THREE.DirectionalLight(0xffe8c0,1.0);sun.position.set(-30,50,20);scene.add(sun);
+
+// plain of the Scamander
+const plain=new THREE.Mesh(new THREE.PlaneGeometry(300,300,40,40),new THREE.MeshLambertMaterial({color:0xa88a4c}));
+{const pos=plain.geometry.attributes.position;
+ for(let i=0;i<pos.count;i++)pos.setZ(i,Math.random()*.3+Math.sin(pos.getX(i)*.1)*.4);
+ plain.geometry.computeVertexNormals();}
+plain.rotation.x=-Math.PI/2;scene.add(plain);
+// the river (west edge, it will object)
+const river=new THREE.Mesh(new THREE.PlaneGeometry(16,300),new THREE.MeshLambertMaterial({color:0x4a7a9a}));
+river.rotation.x=-Math.PI/2;river.position.set(-110,.2,0);scene.add(river);
+const riverGlow=new THREE.Mesh(new THREE.PlaneGeometry(16,300),new THREE.MeshBasicMaterial({color:0x7ab8d8,transparent:true,opacity:0}));
+riverGlow.rotation.x=-Math.PI/2;riverGlow.position.set(-110,.25,0);scene.add(riverGlow);
+// Troy's walls on the east horizon
+for(let i=0;i<7;i++){const w=new THREE.Mesh(new THREE.BoxGeometry(10,7+Math.random()*4,4),new THREE.MeshLambertMaterial({color:0x8a7a5c}));
+  w.position.set(120,3.5,-45+i*15);scene.add(w);}
+// dead fires, spears in the ground
+for(let i=0;i<20;i++){const s=new THREE.Mesh(new THREE.CylinderGeometry(.04,.04,2.4),new THREE.MeshLambertMaterial({color:0x6a5638}));
+  s.position.set((Math.random()-.5)*180,1.1,(Math.random()-.5)*180);s.rotation.z=(Math.random()-.5)*.5;scene.add(s);}
+for(let i=0;i<8;i++){const f=new THREE.Mesh(new THREE.ConeGeometry(.6,.8,6),new THREE.MeshBasicMaterial({color:0xe8782a}));
+  f.position.set((Math.random()-.5)*160,.4,(Math.random()-.5)*160);f.userData.ph=Math.random()*7;scene.add(f);
+  if(!scene.userData.fires)scene.userData.fires=[];scene.userData.fires.push(f);}
+
+function makeWarrior(trojan){const g=new THREE.Group();
+  const bronze=trojan?0x8a6238:0xb8924a;
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(.34,.44,1.1,8),new THREE.MeshLambertMaterial({color:trojan?0x6a4a3a:0x3a4a6a}));body.position.y=1;g.add(body);
+  const cuir=new THREE.Mesh(new THREE.CylinderGeometry(.4,.46,.6,8),new THREE.MeshLambertMaterial({color:bronze,metalness:.6,roughness:.4}));cuir.position.y=1.3;g.add(cuir);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.24,8,7),new THREE.MeshLambertMaterial({color:0xd8a878}));head.position.y=2;g.add(head);
+  const helm=new THREE.Mesh(new THREE.SphereGeometry(.28,8,7,0,Math.PI*2,0,Math.PI/2),new THREE.MeshLambertMaterial({color:bronze,metalness:.6,roughness:.35}));helm.position.y=2.1;g.add(helm);
+  const crest=new THREE.Mesh(new THREE.BoxGeometry(.06,.3,.5),new THREE.MeshLambertMaterial({color:trojan?0x8a2a2a:0xd8d0c0}));crest.position.y=2.4;g.add(crest);
+  const shield=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,.08,14),new THREE.MeshLambertMaterial({color:bronze,metalness:.5,roughness:.4}));
+  shield.rotation.z=Math.PI/2;shield.position.set(-.55,1.2,.2);g.add(shield);
+  const spear=new THREE.Mesh(new THREE.CylinderGeometry(.04,.04,3),new THREE.MeshLambertMaterial({color:0x7a5c30}));
+  spear.rotation.x=Math.PI/2;spear.position.set(.4,1.4,.8);g.add(spear);g.userData.spear=spear;
+  [-1,1].forEach(s=>{const leg=new THREE.Mesh(new THREE.CylinderGeometry(.1,.09,.7,6),new THREE.MeshLambertMaterial({color:0x8a6a4a}));leg.position.set(.18*s,.35,0);leg.name='leg'+s;g.add(leg);});
+  return g;}
+const hero=makeWarrior(false);scene.add(hero);
+const heroGlow=new THREE.PointLight(0xd8a838,0,14);heroGlow.position.y=3;hero.add(heroGlow);
+hero.position.set(0,0,20);
+
+const foes=[];
+const WAVES=['A rank of spearmen. They were promised this would be a short war.','Spears and shields. The front rank closes its eyes.','Chariots on the flanks. The dust does their arguing for them.','The river-god stirs. The Scamander rises against you.','Hector comes out through the Scaean Gate. The plain goes silent.'];
+let wave=0,kills=0,hp=100,rage=0,started=false,over=false,spawning=false;
+function spawnWave(){if(wave>=4)return;const n=5+wave*3;spawning=true;
+  for(let i=0;i<n;i++){const f=makeWarrior(true);const a=Math.random()*Math.PI*2;
+    const r=26+Math.random()*14;
+    f.position.set(hero.position.x+Math.cos(a)*r,0,hero.position.z+Math.sin(a)*r);
+    f.userData.hp=wave>=2?2:1;scene.add(f);foes.push(f);}
+  wave++;waveMsg(WAVES[wave-1]);spawning=false;}
+function waveMsg(m){const w=document.getElementById('wave');w.textContent=m;w.classList.add('on');clearTimeout(w._t);w._t=setTimeout(()=>w.classList.remove('on'),4200);}
+
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.code==='Space'){e.preventDefault();strike();}});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+canvas.addEventListener('mousedown',()=>strike());
+addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();});
+let strikeCd=0;
+function strike(){if(!started||over||strikeCd>0)return;strikeCd=rage>=100?.22:.45;
+  const sp=hero.userData.spear;sp.position.z=1.6;setTimeout(()=>sp.position.z=.8,120);
+  const reach=rage>=100?4.5:2.6;const P=hero.position;const dir=hero.rotation.y;
+  let hitAny=false;
+  for(let i=foes.length-1;i>=0;i--){const f=foes[i];
+    const dx=f.position.x-P.x,dz=f.position.z-P.z;const d=Math.hypot(dx,dz);
+    if(d<reach&&Math.abs(angDiff(Math.atan2(dx,dz),dir))<1.1){
+      f.userData.hp-=(rage>=100?2:1);hitAny=true;
+      if(f.userData.hp<=0){scene.remove(f);foes.splice(i,1);kills++;
+        rage=Math.min(100,rage+8);document.getElementById('kv').textContent=kills;}}}
+  if(hitAny)rage=Math.min(100,rage+2);
+  updBars();}
+function angDiff(a,b){let d=a-b;while(d>Math.PI)d-=Math.PI*2;while(d<-Math.PI)d+=Math.PI*2;return d;}
+function updBars(){document.getElementById('hpf').style.width=Math.max(0,hp)+'%';document.getElementById('hpv').textContent=Math.max(0,Math.round(hp));
+  document.getElementById('ragef').style.width=rage+'%';document.getElementById('ragev').textContent=Math.round(rage);
+  heroGlow.intensity=rage>=100?1.6:rage/100*.6;}
+document.getElementById('start').addEventListener('click',()=>{started=true;document.getElementById('title').classList.add('hidden');document.getElementById('hud').classList.add('on');spawnWave();});
+function endGame(win,title,text){over=true;document.getElementById('endh').textContent=title;document.getElementById('endp').innerHTML=text;document.getElementById('end').classList.add('on');}
+let last=performance.now(),heading=Math.PI,walkT=0;
+function step(){requestAnimationFrame(step);
+  const now=performance.now(),dt=Math.min((now-last)/1000,.05),t=now/1000;last=now;
+  if(started&&!over){
+    strikeCd=Math.max(0,strikeCd-dt);rage=Math.max(0,rage-dt*1.5);
+    const P=hero.position;
+    let f=(keys['w']?1:0)-(keys['s']?1:0),s=(keys['d']?1:0)-(keys['a']?1:0);
+    if(f||s){const l=Math.hypot(f,s);f/=l;s/=l;walkT+=dt*9;const spd=rage>=100?9:7;
+      P.x+=s*spd*dt;P.z-=f*spd*dt;
+      P.x=Math.max(-104,Math.min(112,P.x));P.z=Math.max(-130,Math.min(130,P.z));
+      heading=Math.atan2(s,-f);hero.rotation.y+=(angDiff(heading,hero.rotation.y))*.2;
+      hero.position.y=Math.abs(Math.sin(walkT))*.1;
+      const l1=hero.getObjectByName('leg1'),l2=hero.getObjectByName('leg-1');
+      l1.rotation.x=Math.sin(walkT)*.6;l2.rotation.x=-Math.sin(walkT)*.6;}
+    // foes approach and stab
+    for(const fo of foes){const dx=P.x-fo.position.x,dz=P.z-fo.position.z;const d=Math.hypot(dx,dz);
+      fo.rotation.y=Math.atan2(dx,dz);
+      if(d>1.8){fo.position.x+=dx/d*(4+wave*.4)*dt;fo.position.z+=dz/d*(4+wave*.4)*dt;
+        const l1=fo.getObjectByName('leg1'),l2=fo.getObjectByName('leg-1');
+        if(l1){l1.rotation.x=Math.sin(t*8+fo.position.x)*.5;l2.rotation.x=-Math.sin(t*8+fo.position.x)*.5;}}
+      else{hp-=dt*(rage>=100?2:5);
+        if(hp<=0){endGame(false,'a god turns his face away','ACHILLES FALLS ON THE PLAIN, '+kills+' TROJANS BEFORE HIM.<br>THE MYRMIDONS CARRY HIM HOME. THE SONG GETS SADDER, NOT SHORTER.');}}}
+    // river objects (wave 4)
+    if(wave>=4&&wave<5){riverGlow.material.opacity=.25+Math.sin(t*2)*.15;
+      if(P.x<-80){hp-=dt*12;waveMsg('The river-god drags at your ankles. Get out of the water.');}}
+    if(foes.length===0&&!spawning){
+      if(wave<4)spawnWave();
+      else if(wave===4){wave=5; // Hector
+        const H=makeWarrior(true);H.scale.set(1.25,1.25,1.25);H.userData.hp=8;
+        H.position.set(P.x+18,0,P.z);scene.add(H);foes.push(H);}
+      else{endGame(true,'the gate is silent','HECTOR IS DOWN. THE WALLS ARE FULL OF WEEPING.<br>'+kills+' SLAIN ON THE PLAIN. THE SONG WILL OUTLIVE EVERY CITY IN IT.');}}
+    scene.userData.fires.forEach(f2=>{f2.scale.y=1+Math.sin(t*9+f2.userData.ph)*.3;});
+    updBars();
+    camera.position.lerp(new THREE.Vector3(P.x-Math.sin(heading)*11,7.5,P.z-Math.cos(heading)*11),.07);
+    camera.lookAt(P.x,1.8,P.z);
+  }
+  renderer.render(scene,camera);
+}
+if(QA){started=true;document.getElementById('title').style.display='none';document.getElementById('hud').style.opacity=1;
+  spawnWave();for(let i=0;i<3;i++){foes[i].position.set(hero.position.x+4+i*2,0,hero.position.z-3-i);}
+  camera.position.set(-6,7.5,31);camera.lookAt(0,1.8,20);}
+updBars();step();
+</script>
+</body>
+</html>
